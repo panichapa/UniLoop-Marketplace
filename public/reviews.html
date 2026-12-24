@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Reviews · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main">
+  <a class="back" href="orders.html">‹ Orders</a>
+  <div class="page-head">
+    <div class="eyebrow">Your experience</div>
+    <h1>My reviews</h1>
+    <p>Editing or deleting a review recalculates the seller’s trust score.</p>
+  </div>
+  <div id="reviews"><p class="loading">Loading reviews…</p></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+async function loadReviews() {
+  const { data } = await api('GET', '/api/reviews/mine');
+  $('reviews').innerHTML = data.length ? `<div class="list">${data.map((r) => `
+    <div class="row">
+      <div class="grow">
+        <div class="title">${escapeHtml(r.title)}</div>
+        <div>${stars(r.rating)} <span class="small muted">· ${escapeHtml(r.seller_name)} · ${when(r.created_at, false)}</span></div>
+        <div style="margin-top:4px">${escapeHtml(r.comment || 'No written comment.')}</div>
+      </div>
+      <div class="trail">
+        <a class="btn small" href="review.html?id=${r.review_id}">Edit</a>
+        <button class="btn small danger" data-id="${r.review_id}">Delete</button>
+      </div>
+    </div>`).join('')}</div>`
+    : emptyState('⭐', 'No reviews yet', 'You can review a seller after your purchase is completed.',
+        '<a class="btn primary" href="orders.html">My Orders</a>');
+}
+
+startPage('orders.html', async () => {
+  await loadReviews();
+  $('reviews').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-id]');
+    if (b && await confirmAction('Delete this review?', 'The seller’s trust score is recalculated without it.')) {
+      await runAction(b, 'DELETE', '/api/reviews/' + b.dataset.id, undefined, loadReviews);
+    }
+  });
+});
+</script>
+</body>
+</html>

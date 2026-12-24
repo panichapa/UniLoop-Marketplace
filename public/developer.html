@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Database · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main"><p class="loading">Reading the database…</p></main>
+<script src="js/common.js"></script>
+<script>
+startPage('developer.html', async () => {
+  if (!isDeveloper()) return denied('The Database page is for Developer accounts only.');
+  const { status, data } = await api('GET', '/api/developer/database');
+  if (status !== 200) return denied(data.error);
+
+  $('main').innerHTML = `
+    <div class="page-head">
+      <div class="eyebrow">Developer workspace</div>
+      <h1>Database</h1>
+      <p>Read from MySQL with <code>SHOW TABLES</code>, <code>SHOW PROCEDURE STATUS</code> and <code>SHOW TRIGGERS</code>.
+        Admin and User cannot open this page.</p>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="label">Tables</div><div class="value">${data.tables.length}</div></div>
+      <div class="metric"><div class="label">Stored procedures</div><div class="value">${data.procedures.length}</div></div>
+      <div class="metric"><div class="label">Triggers</div><div class="value">${data.triggers.length}</div></div>
+    </div>
+    <section class="section"><div class="two">
+      <div><h2 style="margin-bottom:12px">Tables</h2>
+        <div class="list">${data.tables.map((t) => `<div class="row"><code>${escapeHtml(t)}</code></div>`).join('')}</div></div>
+      <div>
+        <h2 style="margin-bottom:12px">Stored procedures</h2>
+        <div class="list">${data.procedures.map((p) => `<div class="row"><code>${escapeHtml(p)}</code></div>`).join('')}</div>
+        <h2 style="margin:24px 0 12px">Triggers</h2>
+        <div class="list">${data.triggers.map((t) => `<div class="row"><div class="grow"><code>${escapeHtml(t.name)}</code>
+          <div class="sub">${t.timing} ${t.event} on ${escapeHtml(t.table)}</div></div></div>`).join('')}</div>
+      </div>
+    </div></section>`;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orders · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main">
+  <div class="page-head">
+    <div class="eyebrow">Your trades</div>
+    <h1>Orders &amp; pickups</h1>
+    <p>Both the buyer and the seller confirm the handover before an order completes.</p>
+    <div class="actions btn-row"><a class="btn" href="reviews.html">My Reviews</a></div>
+  </div>
+  <div id="orders"><p class="loading">Loading orders…</p></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+startPage('orders.html', async () => {
+  const { data } = await api('GET', '/api/orders');
+  if (!data.length) {
+    $('orders').innerHTML = emptyState('🛍️', 'No orders yet', 'Your purchases and selling requests will appear here.',
+      '<a class="btn primary" href="index.html">Find Your Next Thing</a>');
+    return;
+  }
+  const row = (o) => {
+    const buying = o.buyer_id === me.user_id;
+    return `<a class="row" href="order.html?id=${o.order_id}">
+      <div class="grow">
+        <div class="title">${escapeHtml(o.title)}</div>
+        <div class="sub">${buying ? 'Buying from ' + escapeHtml(o.seller_name) : 'Selling to ' + escapeHtml(o.buyer_name)}
+          · ${money(o.agreed_price)} · ${when(o.meeting_at)}</div>
+      </div>
+      <div class="trail">${pill(o.status)}</div><span class="chev" aria-hidden="true">›</span></a>`;
+  };
+  const buying = data.filter((o) => o.buyer_id === me.user_id);
+  const selling = data.filter((o) => o.buyer_id !== me.user_id);
+  $('orders').innerHTML = [['Buying', buying], ['Selling', selling]]
+    .filter(([, list]) => list.length)
+    .map(([title, list]) => `<section class="section" style="margin-top:0;margin-bottom:28px">
+      <h2>${title}</h2><div class="list">${list.map(row).join('')}</div></section>`).join('');
+});
+</script>
+</body>
+</html>

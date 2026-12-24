@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Seller · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main"><p class="loading">Loading seller…</p></main>
+<script src="js/common.js"></script>
+<script>
+startPage('index.html', async () => {
+  // GET /api/sellers/:id runs CALL sp_seller_summary(?) on the server
+  const { status, data } = await api('GET', '/api/sellers/' + encodeURIComponent(param('id')));
+  if (status !== 200) {
+    $('main').innerHTML = emptyState('👤', 'Seller not found', data.error, '<a class="btn primary" href="index.html">Marketplace</a>');
+    return;
+  }
+  const s = data.summary;
+
+  $('main').innerHTML = `
+    <a class="back" href="javascript:history.back()">‹ Back</a>
+    <div class="page-head">
+      <div class="eyebrow">Seller history</div>
+      <h1>${escapeHtml(s.display_name)}</h1>
+      <p>Member since ${when(s.created_at, false)}. Numbers come from completed orders and purchase reviews.</p>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="label">Completed sales</div><div class="value">${s.completed_sales}</div></div>
+      <div class="metric"><div class="label">Average rating</div>
+        <div class="value">${s.average_rating ? s.average_rating + ' ★' : '–'}</div>
+        <div class="note">${s.review_count} review${s.review_count === 1 ? '' : 's'}</div></div>
+      <div class="metric"><div class="label">Identity</div>
+        <div class="value" style="font-size:22px;margin-top:12px">${s.verified_at ? 'Verified' : 'Not verified'}</div>
+        <div class="note">Checked by an administrator</div></div>
+    </div>
+    <section class="section">
+      <h2>Purchase reviews</h2>
+      ${data.reviews.length ? `<div class="list">${data.reviews.map((r) => `
+        <div class="row"><div class="grow">
+          <div>${stars(r.rating)} <span class="small muted">· ${escapeHtml(r.buyer_name)} · ${when(r.created_at, false)}</span></div>
+          <div style="margin-top:4px">${escapeHtml(r.comment || 'No written comment.')}</div>
+          <div class="sub">${escapeHtml(r.title)}</div>
+        </div></div>`).join('')}</div>`
+        : emptyState('⭐', 'No reviews yet', 'Completed purchases help build a seller’s history.')}
+    </section>`;
+});
+</script>
+</body>
+</html>

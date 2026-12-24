@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create Account · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="auth" id="main">
+  <div class="auth-box">
+    <div class="brand"><span class="mark" aria-hidden="true">∪</span>uniloop</div>
+    <h1>Create your account</h1>
+    <p class="lead">New accounts start as User. An administrator verifies your identity before you can trade.</p>
+
+    <form class="card form" id="registerForm" novalidate>
+      <div class="field">
+        <label for="display_name">Display name</label>
+        <input type="text" id="display_name" name="display_name" maxlength="80" autocomplete="nickname" required>
+      </div>
+      <div class="field">
+        <label for="email">University email</label>
+        <input type="email" id="email" name="email" maxlength="254" autocomplete="email" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" minlength="8" autocomplete="new-password" required>
+        <p class="hint">At least 8 characters. It is stored only as a bcrypt hash.</p>
+      </div>
+      <p class="form-error" id="error" role="alert"></p>
+      <button class="btn primary large" id="create">Create Account</button>
+    </form>
+    <p class="switch">Already have an account? <a href="login.html">Sign in</a></p>
+  </div>
+</main>
+<script src="js/common.js"></script>
+<script>
+$('registerForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('error').textContent = '';
+  const body = formData(ev.target);
+  if (!body.display_name.trim()) return ($('error').textContent = 'Enter a display name.');
+  if (body.password.length < 8) return ($('error').textContent = 'Use a password of at least 8 characters.');
+
+  $('create').disabled = true;
+  const { status, data } = await api('POST', '/api/register', body);
+  $('create').disabled = false;
+  if (status !== 201) return ($('error').textContent = data.error);
+
+  toast(data.message);
+  setTimeout(() => (location.href = 'login.html'), 1600);
+});
+</script>
+</body>
+</html>

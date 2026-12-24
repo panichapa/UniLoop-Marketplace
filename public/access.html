@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Roles &amp; Access · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main">
+  <div class="page-head">
+    <div class="eyebrow">Permission policy</div>
+    <h1>Roles &amp; access</h1>
+    <p id="lead"></p>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Area</th><th>User</th><th>Admin</th><th>Developer</th><th>Your access</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p class="small muted" style="margin-top:14px">“Check Access” sends a real GET request to the area’s API and shows the HTTP status the server returns.</p>
+  <div class="btn-row" style="margin-top:20px"><button class="btn" id="switch">Sign In With Another Account</button></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+// [area, API to test, User, Admin, Developer] - the same rules as middleware/auth.js
+const areas = [
+  ['Browse products',            '/api/products',            true,  true,  true],
+  ['My orders',                  '/api/orders',              true,  true,  true],
+  ['Manage categories',          '/api/categories/manage',   false, true,  true],
+  ['People (verify / suspend)',  '/api/users',               false, true,  true],
+  ['Assign roles · Database',    '/api/developer/database',  false, false, true],
+];
+const mark = (ok) => (ok ? '<td class="yes">✓ Allowed</td>' : '<td class="no">— Denied</td>');
+
+startPage('access.html', async () => {
+  $('lead').innerHTML = `You are signed in as <strong>${escapeHtml(me.email)}</strong> with the <strong>${roleText[me.role]}</strong> role.
+    The server checks every request, so hiding a button is not the protection. Try it below.`;
+  $('rows').innerHTML = areas.map(([label, url, u, a, d], i) => `<tr>
+    <td><strong>${label}</strong><div class="small muted"><code>GET ${url}</code></div></td>
+    ${mark(u)}${mark(a)}${mark(d)}
+    <td><button class="btn small" data-i="${i}">Check Access</button>
+      <div class="small" id="result${i}" aria-live="polite"></div></td></tr>`).join('');
+
+  $('rows').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    const { status } = await api('GET', areas[b.dataset.i][1]);
+    $('result' + b.dataset.i).innerHTML = status === 200
+      ? '<span style="color:var(--green)">HTTP 200 · allowed</span>'
+      : `<span style="color:var(--red)">HTTP ${status} · denied</span>`;
+  });
+  $('switch').addEventListener('click', async () => {
+    await api('POST', '/api/logout');
+    location.href = 'login.html';
+  });
+});
+</script>
+</body>
+</html>

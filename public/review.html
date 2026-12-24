@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Review · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main">
+  <a class="back" href="javascript:history.back()">‹ Back</a>
+  <div class="page-head">
+    <div class="eyebrow">Purchase review</div>
+    <h1 id="heading">How was your purchase?</h1>
+    <p>Only the buyer of a completed order can review, once per order.</p>
+  </div>
+  <form class="card form" id="reviewForm" novalidate>
+    <div class="field">
+      <span class="label" id="ratingLabel">Rating</span>
+      <!-- 5..1 in the HTML so CSS can colour the chosen star and every star before it -->
+      <div class="stars" role="radiogroup" aria-labelledby="ratingLabel">
+        <input type="radio" name="rating" id="r5" value="5"><label for="r5" aria-label="5 stars">★</label>
+        <input type="radio" name="rating" id="r4" value="4"><label for="r4" aria-label="4 stars">★</label>
+        <input type="radio" name="rating" id="r3" value="3"><label for="r3" aria-label="3 stars">★</label>
+        <input type="radio" name="rating" id="r2" value="2"><label for="r2" aria-label="2 stars">★</label>
+        <input type="radio" name="rating" id="r1" value="1"><label for="r1" aria-label="1 star">★</label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="comment">Comment (optional)</label>
+      <textarea id="comment" name="comment" maxlength="1000" placeholder="How was the item and the pickup?"></textarea>
+    </div>
+    <p class="form-error" id="error" role="alert"></p>
+    <div><button class="btn primary large" id="save">Post Review</button></div>
+  </form>
+</main>
+<script src="js/common.js"></script>
+<script>
+// review.html?order=5 -> new review,  review.html?id=3 -> edit my review
+const orderId = param('order');
+const reviewId = param('id');
+
+startPage('orders.html', async () => {
+  if (reviewId) {
+    const { data } = await api('GET', '/api/reviews/mine');
+    const r = data.find((x) => String(x.review_id) === reviewId);
+    if (!r) return denied('You can only edit your own reviews.');
+    $('heading').textContent = 'Edit your review';
+    $('save').textContent = 'Save Review';
+    $('r' + r.rating).checked = true;
+    $('comment').value = r.comment || '';
+  }
+
+  $('reviewForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('error').textContent = '';
+    const body = formData(ev.target);
+    if (!body.rating) return ($('error').textContent = 'Choose 1–5 stars.');
+    $('save').disabled = true;
+    const { status, data } = reviewId
+      ? await api('PATCH', '/api/reviews/' + reviewId, body)
+      : await api('POST', '/api/reviews', { ...body, order_id: orderId });
+    $('save').disabled = false;
+    if (status >= 400) return ($('error').textContent = data.error);
+    location.href = 'reviews.html';
+  });
+});
+</script>
+</body>
+</html>

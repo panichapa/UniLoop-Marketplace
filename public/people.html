@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>People · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main">
+  <div class="page-head">
+    <div class="eyebrow">Administration</div>
+    <h1>People &amp; permissions</h1>
+    <p id="lead"></p>
+  </div>
+  <div id="list"><p class="loading">Loading accounts…</p></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+async function loadPeople() {
+  const { data } = await api('GET', '/api/users');
+  $('list').innerHTML = `<div class="list">${data.map((u) => {
+    // same protection rules as the server: myself and every Developer are protected,
+    // and only a Developer may change an Admin
+    const isProtected = u.user_id === me.user_id || u.role === 'developer' || (u.role === 'admin' && !isDeveloper());
+    let actions = '<span class="small muted">Protected</span>';
+    if (!isProtected) {
+      actions = '';
+      if (!u.verified_at) actions += `<button class="btn small primary" data-id="${u.user_id}" data-body='{"verify":true}'>Verify Identity</button>`;
+      actions += u.account_status === 'active'
+        ? `<button class="btn small danger" data-id="${u.user_id}" data-body='{"account_status":"suspended"}' data-confirm="Suspend">Suspend</button>`
+        : `<button class="btn small" data-id="${u.user_id}" data-body='{"account_status":"active"}'>Reactivate</button>`;
+      if (isDeveloper()) {
+        actions += u.role === 'admin'
+          ? `<button class="btn small" data-id="${u.user_id}" data-body='{"role":"user"}'>Make User</button>`
+          : `<button class="btn small" data-id="${u.user_id}" data-body='{"role":"admin"}'>Make Admin</button>`;
+      }
+    }
+    return `<div class="row">
+      <div class="avatar" aria-hidden="true">${escapeHtml(u.display_name.trim()[0] || '?').toUpperCase()}</div>
+      <div class="grow">
+        <div class="title">${escapeHtml(u.display_name)}${u.user_id === me.user_id ? ' <span class="small muted">(you)</span>' : ''}</div>
+        <div class="sub">${escapeHtml(u.email)} · ${roleText[u.role]} · joined ${when(u.created_at, false)}</div>
+      </div>
+      <div class="trail">
+        ${u.verified_at ? '<span class="pill blue">Verified</span>' : '<span class="pill orange">Unverified</span>'}
+        ${pill(u.account_status)} ${actions}
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+startPage('people.html', async () => {
+  if (!isStaff()) return denied('People management is for Admin and Developer accounts.');
+  $('lead').textContent = isDeveloper()
+    ? 'Verify university identity after checking it, suspend accounts, and assign Admin or User roles.'
+    : 'Verify university identity after checking it and manage User account status. Only a Developer assigns roles.';
+  await loadPeople();
+
+  $('list').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-id]');
+    if (!b) return;
+    if (b.dataset.confirm && !await confirmAction('Suspend this account?',
+      'They are signed out at once and cannot trade until reactivated.', 'Suspend')) return;
+    await runAction(b, 'PATCH', '/api/users/' + b.dataset.id, JSON.parse(b.dataset.body), loadPeople);
+  });
+});
+</script>
+</body>
+</html>

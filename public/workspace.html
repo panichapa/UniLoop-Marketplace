@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workspace · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main"><p class="loading">Loading workspace…</p></main>
+<script src="js/common.js"></script>
+<script>
+startPage('workspace.html', async () => {
+  if (!isStaff()) return denied('The workspace is for Admin and Developer accounts.');
+  const developer = isDeveloper();
+  const people = await api('GET', '/api/users');
+  const categories = await api('GET', '/api/categories/manage');
+  const waiting = people.data.filter((u) => !u.verified_at && u.account_status === 'active').length;
+
+  const tiles = [
+    ['categories.html', icons.folder, 'Categories', 'Organise the campus catalogue. Create, edit and retire categories.'],
+    ['people.html', icons.people, 'People & verification', developer
+      ? 'Verify identities, suspend accounts and assign Admin or User roles.'
+      : 'Verify student identities and manage account status.'],
+    ['access.html', icons.shield, 'Roles & access', 'See what each role can do and test it against the real API.'],
+  ];
+  if (developer) tiles.push(['developer.html', icons.db, 'Database', 'Tables, stored procedures and triggers in the database.']);
+
+  $('main').innerHTML = `
+    <div class="page-head">
+      <div class="eyebrow">${developer ? 'Developer workspace' : 'Admin workspace'}</div>
+      <h1>Welcome back, ${escapeHtml(me.display_name)}.</h1>
+      <p>${developer ? 'Role management, the database and campus operations in one place.'
+        : 'Keep the marketplace organised and support student accounts.'}</p>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="label">Accounts</div><div class="value">${people.data.length}</div><div class="note">All roles</div></div>
+      <div class="metric"><div class="label">Awaiting verification</div><div class="value">${waiting}</div><div class="note">Active accounts not yet verified</div></div>
+      <div class="metric"><div class="label">Categories</div><div class="value">${categories.data.length}</div><div class="note">Active and inactive</div></div>
+    </div>
+    <section class="section">
+      <div class="tiles">${tiles.map(([href, icon, title, text]) => `
+        <a class="tile" href="${href}"><div class="icon" aria-hidden="true">${icon}</div>
+          <h2>${title}</h2><p>${text}</p><span class="go">Open ›</span></a>`).join('')}</div>
+    </section>
+    <section class="section">
+      <div class="notice">${developer
+        ? 'Your own account and all Developer accounts are protected from role and status changes.'
+        : 'Role assignment and the Database page belong to the Developer. You can still trade like any User.'}
+        <a href="index.html" style="margin-left:auto;white-space:nowrap">Marketplace ›</a></div>
+    </section>`;
+});
+</script>
+</body>
+</html>

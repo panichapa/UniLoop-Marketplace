@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sell an Item · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main">
+  <a class="back" href="selling.html">‹ Selling</a>
+  <div class="page-head">
+    <div class="eyebrow">Seller workspace</div>
+    <h1 id="heading">Make room for something new.</h1>
+    <p>Clear details help the next student know what to expect.</p>
+  </div>
+
+  <form class="card form" id="listingForm" novalidate>
+    <div class="field">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" maxlength="120" required>
+    </div>
+    <div class="two">
+      <div class="field">
+        <label for="price">Price (THB)</label>
+        <input type="number" id="price" name="price" min="0.01" step="0.01" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="category_id">Category</label>
+        <select id="category_id" name="category_id" required></select>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label" id="conditionLabel">Condition</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="conditionLabel">
+        <input type="radio" name="condition_label" id="cLike" value="like_new"><label for="cLike">Like new</label>
+        <input type="radio" name="condition_label" id="cGood" value="good" checked><label for="cGood">Good</label>
+        <input type="radio" name="condition_label" id="cFair" value="fair"><label for="cFair">Fair</label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="pickup_location">Pickup location</label>
+      <input type="text" id="pickup_location" name="pickup_location" maxlength="160" placeholder="e.g. Library entrance" required>
+    </div>
+    <div class="field">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" maxlength="5000" required placeholder="Condition details, what is included, any marks or faults"></textarea>
+    </div>
+    <!-- new listing: choose photos here, they upload right after the listing is created -->
+    <div class="field" id="newPhotosField">
+      <label for="newPhotos">Photos</label>
+      <div class="dropzone">
+        <div class="small">JPEG, PNG or WebP · up to 5 MB each · up to 5 photos. The first photo is the cover.</div>
+        <input type="file" id="newPhotos" accept="image/jpeg,image/png,image/webp" multiple>
+        <div class="previews" id="newPreviews"></div>
+      </div>
+    </div>
+    <div class="field" id="visibilityField" hidden>
+      <span class="label" id="visibilityLabel">Visibility</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="visibilityLabel">
+        <input type="radio" name="status" id="sAvail" value="available" checked><label for="sAvail">Visible</label>
+        <input type="radio" name="status" id="sHidden" value="hidden"><label for="sHidden">Hidden</label>
+      </div>
+    </div>
+    <p class="form-error" id="error" role="alert"></p>
+    <div class="btn-row"><button class="btn primary large" id="save">Publish Listing</button></div>
+  </form>
+
+  <!-- edit page: manage the saved photos -->
+  <section class="section" id="photoSection" hidden>
+    <div class="section-head"><h2>Photos</h2><span class="small muted" id="photoCount"></span></div>
+    <div class="card">
+      <div class="dropzone" id="dropzone">
+        <strong>Add photos</strong>
+        <div class="small">JPEG, PNG or WebP · up to 5 MB each · 5 photos per listing</div>
+        <label for="files" class="sr-only">Choose photos</label>
+        <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple>
+        <div class="previews" id="previews"></div>
+        <button class="btn primary" id="upload" style="margin-top:12px" hidden>Upload Photos</button>
+      </div>
+      <div class="photos" id="photos" style="margin-top:18px"></div>
+    </div>
+  </section>
+</main>
+<script src="js/common.js"></script>
+<script>
+const editId = param('id');
+const MAX_PHOTOS = 5;
+let listing = null;
+let photoCount = 0;           // photos already saved on this listing
+
+// Check files in the browser first (the server checks again).
+function checkFiles(files) {
+  if (photoCount + files.length > MAX_PHOTOS) return `A listing can have up to ${MAX_PHOTOS} photos.`;
+  for (const f of files) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) return `${f.name} is not a JPEG, PNG or WebP photo.`;
+    if (f.size > 5 * 1024 * 1024) return `${f.name} is larger than 5 MB.`;
+  }
+  return '';
+}
+
+function showPreviews(input, box) {
+  box.innerHTML = [...input.files].map((f) => `<img src="${URL.createObjectURL(f)}" alt="${escapeHtml(f.name)}">`).join('');
+}
+
+// POST /api/products/:id/images, one file at a time. The body is the file itself, not JSON.
+// Returns the names of the files that failed.
+async function uploadPhotos(productId, files, button) {
+  const failed = [];
+  for (let i = 0; i < files.length; i++) {
+    button.textContent = `Uploading photo ${i + 1} of ${files.length}…`;
+    const res = await fetch(`/api/products/${productId}/images`, {
+      method: 'POST', headers: { 'Content-Type': files[i].type }, body: files[i],
+    });
+    if (res.status !== 201) {
+      const data = await res.json().catch(() => ({}));
+      failed.push(`${files[i].name} (${data.error || 'upload failed'})`);
+    }
+  }
+  return failed;
+}
+
+// the saved photos of this listing (GET /api/products/:id returns them in .images)
+async function loadPhotos() {
+  const { data } = await api('GET', '/api/products/' + editId);
+  photoCount = data.images.length;
+  $('photoCount').textContent = `${photoCount} of ${MAX_PHOTOS}`;
+  $('dropzone').hidden = photoCount >= MAX_PHOTOS;
+  $('photos').innerHTML = data.images.map((ph, i) => `
+    <div class="photo-item">
+      <img src="/api/images/${ph.image_id}" alt="Listing photo ${i + 1}">
+      <div class="body">
+        ${i === 0 ? '<span class="pill blue plain">Cover</span>' : ''}
+        <button class="btn small danger" data-id="${ph.image_id}">Remove</button>
+      </div>
+    </div>`).join('');
+}
+
+startPage('selling.html', async () => {
+  if (!me.verified_at) {
+    $('main').innerHTML = emptyState('🪪', 'Verify before you sell',
+      'An administrator checks your university identity before trading is enabled.',
+      '<a class="btn primary" href="account.html">View Verification Status</a>');
+    return;
+  }
+  const { data: cats } = await api('GET', '/api/categories');
+  $('category_id').innerHTML = cats.map((c) => `<option value="${c.category_id}">${escapeHtml(c.name)}</option>`).join('');
+
+  if (editId) {
+    const { status, data } = await api('GET', '/api/products/' + encodeURIComponent(editId));
+    if (status !== 200) return denied(data.error);
+    listing = data;
+    if (listing.seller_id !== me.user_id && !isStaff()) return denied('Only the owner or an administrator can edit this listing.');
+    document.title = 'Edit Listing · UniLoop';
+    $('heading').textContent = 'Edit listing';
+    $('save').textContent = 'Save Changes';
+    $('visibilityField').hidden = false;
+    $('newPhotosField').remove();          // saved listings manage photos in the Photos section
+    for (const k of ['title', 'price', 'pickup_location', 'description']) $(k).value = listing[k] ?? '';
+    if (!cats.some((c) => c.category_id === listing.category_id)) {
+      $('category_id').insertAdjacentHTML('afterbegin', `<option value="${listing.category_id}">${escapeHtml(listing.category)} (inactive)</option>`);
+    }
+    $('category_id').value = listing.category_id;
+    document.querySelector(`input[name=condition_label][value=${listing.condition_label}]`).checked = true;
+    document.querySelector(`input[name=status][value=${listing.status === 'hidden' ? 'hidden' : 'available'}]`).checked = true;
+
+    if (!['available', 'hidden'].includes(listing.status)) {
+      $('listingForm').innerHTML = `<div class="notice">This listing is ${listing.status}. Reserved and sold listings keep their original details and photos.</div>`;
+      return;
+    }
+    $('photoSection').hidden = false;
+    await loadPhotos();
+    if (param('failed')) toast('Not uploaded: ' + param('failed'), true);
+  } else {
+    $('newPhotos').addEventListener('change', () => {
+      $('error').textContent = checkFiles([...$('newPhotos').files]);
+      showPreviews($('newPhotos'), $('newPreviews'));
+    });
+  }
+
+  $('listingForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('error').textContent = '';
+    const body = formData(ev.target);
+    if (!ev.target.checkValidity()) return ($('error').textContent = 'Fill in title, price, pickup location and description.');
+
+    if (editId) {
+      $('save').disabled = true;
+      const { status, data } = await api('PATCH', '/api/products/' + editId, body);
+      $('save').disabled = false;
+      if (status >= 400) return ($('error').textContent = data.error);
+      return toast(data.message);
+    }
+
+    // new listing: 1) create it  2) upload the chosen photos  3) open the product page
+    const files = [...$('newPhotos').files];
+    const problem = checkFiles(files);
+    if (problem) return ($('error').textContent = problem);
+    $('save').disabled = true;
+    $('save').textContent = 'Publishing…';
+    const { status, data } = await api('POST', '/api/products', body);
+    if (status >= 400) {
+      $('save').disabled = false;
+      $('save').textContent = 'Publish Listing';
+      return ($('error').textContent = data.error);
+    }
+    const failed = await uploadPhotos(data.id, files, $('save'));
+    location.href = failed.length
+      ? `sell.html?id=${data.id}&failed=${encodeURIComponent(failed.join(', '))}`   // retry on the edit page
+      : `product.html?id=${data.id}`;
+  });
+
+  $('files').addEventListener('change', () => {
+    const files = [...$('files').files];
+    const problem = checkFiles(files);
+    if (problem) toast(problem, true);
+    showPreviews($('files'), $('previews'));
+    $('upload').hidden = files.length === 0 || !!problem;
+    $('upload').textContent = files.length === 1 ? 'Upload Photo' : `Upload ${files.length} Photos`;
+  });
+  $('upload').addEventListener('click', async () => {
+    $('upload').disabled = true;
+    const failed = await uploadPhotos(editId, [...$('files').files], $('upload'));
+    if (failed.length) toast('Not uploaded: ' + failed.join(', '), true);
+    $('upload').disabled = false;
+    $('upload').hidden = true;
+    $('files').value = '';
+    $('previews').innerHTML = '';
+    await loadPhotos();
+  });
+
+  $('photos').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-id]');
+    if (b && await confirmAction('Remove this photo?', 'The photo file is deleted and cannot be recovered.', 'Remove')) {
+      await runAction(b, 'DELETE', '/api/images/' + b.dataset.id, undefined, loadPhotos);
+    }
+  });
+});
+</script>
+</body>
+</html>

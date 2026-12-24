@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Marketplace · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main">
+  <div class="page-head">
+    <h1>Good things deserve another go.</h1>
+    <p>Second-hand essentials from students on your campus. Meet at pickup and pay in person.</p>
+  </div>
+
+  <form class="search" id="searchForm" role="search">
+    <label for="q" class="sr-only">Search listings</label>
+    <input type="search" id="q" placeholder="Try textbook or headphones" maxlength="120">
+    <button class="btn primary">Search</button>
+  </form>
+
+  <div class="filters">
+    <nav class="chips" id="categories" aria-label="Categories"></nav>
+    <div class="segmented" role="radiogroup" aria-label="Sort by">
+      <input type="radio" name="sort" id="sortRecent" value="recent" checked><label for="sortRecent">Newest</label>
+      <input type="radio" name="sort" id="sortLow" value="low"><label for="sortLow">Price ↑</label>
+      <input type="radio" name="sort" id="sortHigh" value="high"><label for="sortHigh">Price ↓</label>
+    </div>
+  </div>
+
+  <p class="small muted" id="count" aria-live="polite"></p>
+  <div id="results" style="margin-top:12px"><p class="loading">Loading listings…</p></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+// the current filters
+let search = '';
+let category = '';
+let sort = 'recent';
+
+async function loadCategories() {
+  const { data } = await api('GET', '/api/categories');
+  const all = [{ category_id: '', name: 'All' }, ...data];
+  $('categories').innerHTML = all.map((c) =>
+    `<a href="#" data-id="${c.category_id}" aria-current="${String(c.category_id) === category}">${escapeHtml(c.name)}</a>`).join('');
+}
+
+function productCard(p) {
+  return `<a class="product" href="product.html?id=${p.product_id}">
+    <div class="photo">${photoTag(p)}</div>
+    <div class="info">
+      <div class="name">${escapeHtml(p.title)}</div>
+      <div class="price">${money(p.price)}</div>
+      <div class="meta">${conditionText[p.condition_label]} · ${escapeHtml(p.pickup_location)}</div>
+      <div class="meta">Sold by ${escapeHtml(p.seller_name)}</div>
+    </div></a>`;
+}
+
+// GET /api/products?q=...&category=...&sort=...
+async function loadProducts() {
+  const qs = new URLSearchParams({ q: search, category, sort });
+  const { status, data } = await api('GET', '/api/products?' + qs);
+  if (status !== 200) return toast(data.error, true);
+
+  $('count').textContent = data.length === 1 ? '1 item' : `${data.length} items`;
+  $('results').innerHTML = data.length
+    ? `<div class="grid">${data.map(productCard).join('')}</div>`
+    : emptyState('🔍', 'No matches this time', 'Try a shorter search or another category.',
+        '<button class="btn primary" id="clear">Clear Search and Filters</button>');
+}
+
+startPage('index.html', async () => {
+  await loadCategories();
+  await loadProducts();
+
+  $('searchForm').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    search = $('q').value.trim();
+    loadProducts();
+  });
+  document.querySelectorAll('input[name=sort]').forEach((r) =>
+    r.addEventListener('change', () => { sort = r.value; loadProducts(); }));
+  $('categories').addEventListener('click', (ev) => {
+    const a = ev.target.closest('a');
+    if (!a) return;
+    ev.preventDefault();
+    category = a.dataset.id;
+    loadCategories();
+    loadProducts();
+  });
+  $('results').addEventListener('click', (ev) => {
+    if (ev.target.id !== 'clear') return;
+    search = ''; category = ''; sort = 'recent';
+    $('q').value = '';
+    $('sortRecent').checked = true;
+    loadCategories();
+    loadProducts();
+  });
+});
+</script>
+</body>
+</html>

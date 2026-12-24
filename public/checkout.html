@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Request to Buy · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main"><p class="loading">Loading item…</p></main>
+<script src="js/common.js"></script>
+<script>
+startPage('index.html', async () => {
+  const id = param('id');
+  if (!me.verified_at) {
+    $('main').innerHTML = emptyState('🪪', 'Verify before you buy',
+      'An administrator must verify your university identity before you can trade.',
+      '<a class="btn primary" href="account.html">View Verification Status</a>');
+    return;
+  }
+  const { status, data: p } = await api('GET', '/api/products/' + encodeURIComponent(id));
+  if (status !== 200 || p.status !== 'available' || p.seller_id === me.user_id) {
+    $('main').innerHTML = emptyState('📦', 'This item cannot be requested',
+      p.seller_id === me.user_id ? 'This is your own listing.' : 'Choose an available item from another student.',
+      '<a class="btn primary" href="index.html">Browse Listings</a>');
+    return;
+  }
+
+  // default pickup: tomorrow at 12:00, written as 'YYYY-MM-DDT12:00' for the datetime input
+  const t = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const two = (n) => String(n).padStart(2, '0');
+  const defaultTime = `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}T12:00`;
+
+  $('main').innerHTML = `
+    <a class="back" href="product.html?id=${p.product_id}">‹ Item</a>
+    <div class="page-head">
+      <div class="eyebrow">Request to buy</div>
+      <h1>Arrange your pickup</h1>
+      <p>Your request reserves this item while the seller responds. You pay in person at pickup.</p>
+    </div>
+    <div class="list"><div class="row">
+      <div class="thumb" style="overflow:hidden">${photoTag(p, '')}</div>
+      <div class="grow"><div class="title">${escapeHtml(p.title)}</div>
+        <div class="sub">Sold by ${escapeHtml(p.seller_name)} · ${conditionText[p.condition_label]}</div></div>
+      <div class="title">${money(p.price)}</div>
+    </div></div>
+    <form class="card form" id="orderForm" style="margin-top:16px" novalidate>
+      <div class="field">
+        <label for="meeting_location">Meeting location</label>
+        <input type="text" id="meeting_location" name="meeting_location" maxlength="160" value="${escapeHtml(p.pickup_location)}" required>
+      </div>
+      <div class="field">
+        <label for="meeting_at">Date and time (your local time)</label>
+        <input type="datetime-local" id="meeting_at" name="meeting_at" value="${defaultTime}" required>
+      </div>
+      <p class="form-error" id="error" role="alert"></p>
+      <button class="btn primary large" id="send">Send Request</button>
+    </form>`;
+
+  $('orderForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('error').textContent = '';
+    const body = formData(ev.target);
+    if (!body.meeting_location.trim() || !body.meeting_at) return ($('error').textContent = 'Choose a place and a time.');
+    body.product_id = p.product_id;
+    $('send').disabled = true;
+    const { status, data } = await api('POST', '/api/orders', body);
+    $('send').disabled = false;
+    if (status !== 201) return ($('error').textContent = data.error);
+    location.href = 'order.html?id=' + data.id;
+  });
+});
+</script>
+</body>
+</html>

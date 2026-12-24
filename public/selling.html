@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Selling · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main">
+  <div class="page-head">
+    <div class="eyebrow">Seller workspace</div>
+    <h1>Your listings</h1>
+    <p>Reserved and sold listings keep their purchase details, so only available or hidden ones can change.</p>
+    <div class="actions"><a class="btn primary" href="sell.html">Sell an Item</a></div>
+  </div>
+  <div id="listings"><p class="loading">Loading your listings…</p></div>
+</main>
+<script src="js/common.js"></script>
+<script>
+async function loadListings() {
+  const { data } = await api('GET', '/api/products/mine');
+  $('listings').innerHTML = data.length ? `<div class="list">${data.map((p) => {
+    const editable = ['available', 'hidden'].includes(p.status);
+    return `<div class="row">
+      <a href="product.html?id=${p.product_id}" class="thumb" style="overflow:hidden">${photoTag(p, '')}</a>
+      <div class="grow">
+        <div class="title"><a href="product.html?id=${p.product_id}" style="color:inherit">${escapeHtml(p.title)}</a></div>
+        <div class="sub">${money(p.price)} · ${escapeHtml(p.category)} · listed ${when(p.created_at, false)}</div>
+      </div>
+      <div class="trail">${pill(p.status)}
+        ${editable ? `<a class="btn small" href="sell.html?id=${p.product_id}">Edit</a>
+          <button class="btn small danger" data-id="${p.product_id}" data-title="${escapeHtml(p.title)}">Delete</button>` : ''}
+      </div></div>`;
+  }).join('')}</div>`
+    : emptyState('🏷️', 'Your next sale starts here', 'Add a clear description and a campus pickup point.',
+        '<a class="btn primary" href="sell.html">Sell an Item</a>');
+}
+
+startPage('selling.html', async () => {
+  await loadListings();
+  $('listings').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-id]');
+    if (!b) return;
+    if (await confirmAction(`Delete “${b.dataset.title}”?`, 'The listing and its photos are removed permanently.')) {
+      await runAction(b, 'DELETE', '/api/products/' + b.dataset.id, undefined, loadListings);
+    }
+  });
+});
+</script>
+</body>
+</html>

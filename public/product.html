@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Item · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page" id="main"><p class="loading">Loading item…</p></main>
+<script src="js/common.js"></script>
+<script>
+startPage('index.html', async () => {
+  const id = param('id');
+  const { status, data: p } = await api('GET', '/api/products/' + encodeURIComponent(id));
+  if (status !== 200) {
+    $('main').innerHTML = emptyState('📦', 'This item is not available', p.error,
+      '<a class="btn primary" href="index.html">Browse Listings</a>');
+    return;
+  }
+  document.title = p.title + ' · UniLoop';
+  const owner = p.seller_id === me.user_id;
+
+  // seller numbers come from the stored procedure sp_seller_summary
+  const { data: seller } = await api('GET', '/api/sellers/' + p.seller_id);
+  const s = seller.summary;
+
+  // photos: the first one is big, the others are small buttons under it
+  const mainPhoto = p.images.length
+    ? `<img id="mainPhoto" src="/api/images/${p.images[0].image_id}" alt="${escapeHtml(p.title)}">`
+    : photoTag(p);
+  const thumbs = p.images.length > 1 ? `<div class="thumbs">${p.images.map((ph, i) => `
+      <button type="button" data-id="${ph.image_id}" aria-pressed="${i === 0}" aria-label="Show photo ${i + 1}">
+        <img src="/api/images/${ph.image_id}" alt=""></button>`).join('')}</div>` : '';
+
+  // what can I do with this item?
+  let actions = '';
+  if (p.status === 'available' && !owner) {
+    actions = me.verified_at
+      ? `<a class="btn primary large" href="checkout.html?id=${p.product_id}">Request to Buy</a>`
+      : `<div class="notice warn">An administrator must verify your identity before you can buy.</div>`;
+  } else if (!owner) {
+    actions = `<div class="notice">This item is ${p.status}. Look for another listing.</div>`;
+  }
+  if (owner || isStaff()) {
+    actions += ['available', 'hidden'].includes(p.status)
+      ? ` <a class="btn large" href="sell.html?id=${p.product_id}">Edit Listing</a>`
+      : ` <span class="small muted">Reserved and sold listings keep their original details.</span>`;
+  }
+
+  $('main').innerHTML = `
+    <a class="back" href="index.html">‹ Marketplace</a>
+    <div class="detail">
+      <div class="gallery"><div class="main">${mainPhoto}</div>${thumbs}</div>
+      <div>
+        <div class="btn-row">${pill(p.status)}<span class="pill plain">${escapeHtml(p.category)}</span></div>
+        <h1 style="margin-top:12px">${escapeHtml(p.title)}</h1>
+        <div class="price-big">${money(p.price)}</div>
+        <div class="btn-row">${actions}</div>
+        <dl class="facts">
+          <dt>Condition</dt><dd>${conditionText[p.condition_label]}</dd>
+          <dt>Pickup</dt><dd>${escapeHtml(p.pickup_location)}</dd>
+          <dt>Listed</dt><dd>${when(p.created_at, false)}</dd>
+          <dt>Payment</dt><dd>In person, at pickup</dd>
+        </dl>
+        <p class="description">${escapeHtml(p.description)}</p>
+        <a class="card trust" href="seller.html?id=${p.seller_id}" style="margin-top:24px;color:inherit">
+          <div class="avatar" aria-hidden="true">${escapeHtml(s.display_name[0]).toUpperCase()}</div>
+          <div><div class="title">${escapeHtml(s.display_name)}</div>
+            <div class="small muted">${s.review_count ? `${s.average_rating} ★ · ${s.review_count} reviews` : 'No reviews yet'}
+              · ${s.completed_sales} sold</div></div>
+          <span class="muted" style="margin-left:auto">›</span></a>
+      </div>
+    </div>`;
+
+  document.querySelector('.thumbs')?.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    $('mainPhoto').src = '/api/images/' + b.dataset.id;
+    document.querySelectorAll('.thumbs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+});
+</script>
+</body>
+</html>

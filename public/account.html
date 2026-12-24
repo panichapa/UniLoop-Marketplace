@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Account · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main">
+  <div class="page-head">
+    <div class="eyebrow">Account</div>
+    <h1 id="name"></h1>
+    <p>One university account for buying and selling.</p>
+  </div>
+
+  <div class="list" id="details"></div>
+
+  <section class="section">
+    <h2>Profile</h2>
+    <form class="card form" id="profileForm" novalidate>
+      <div class="field">
+        <label for="display_name">Display name</label>
+        <input type="text" id="display_name" name="display_name" maxlength="80" required>
+      </div>
+      <div><button class="btn primary" id="saveName">Save Changes</button></div>
+    </form>
+  </section>
+
+  <section class="section" id="staff" hidden>
+    <h2 id="staffTitle">More</h2>
+    <div class="list" id="staffLinks"></div>
+  </section>
+
+  <section class="section">
+    <div class="list">
+      <div class="row"><div class="grow"><div class="title">Sign out</div><div class="sub">End this session on this browser.</div></div>
+        <button class="btn" id="signOut">Sign Out</button></div>
+      <div class="row"><div class="grow"><div class="title">Delete account</div>
+        <div class="sub">Only possible when you have no listings, orders or reviews. Developer accounts are kept.</div></div>
+        <button class="btn danger" id="deleteAccount">Delete Account</button></div>
+    </div>
+  </section>
+</main>
+<script src="js/common.js"></script>
+<script>
+startPage('account.html', async () => {
+  $('name').textContent = me.display_name;
+  $('display_name').value = me.display_name;
+  $('details').innerHTML = `
+    <div class="row"><div class="grow">Email</div><div class="muted">${escapeHtml(me.email)}</div></div>
+    <div class="row"><div class="grow">Role</div><div class="muted">${roleText[me.role]}</div></div>
+    <div class="row"><div class="grow">Identity</div>
+      <div>${me.verified_at ? `<span class="pill green">Verified ${when(me.verified_at, false)}</span>`
+        : '<span class="pill orange">Waiting for an administrator</span>'}</div></div>
+    <div class="row"><div class="grow">Member since</div><div class="muted">${when(me.created_at, false)}</div></div>`;
+
+  const links = [];
+  if (isStaff()) links.push(['workspace.html', 'Workspace'], ['categories.html', 'Manage categories'], ['people.html', 'People & verification']);
+  if (isDeveloper()) links.push(['developer.html', 'Database']);
+  links.push(['access.html', 'Roles & access']);
+  $('staffLinks').innerHTML = links.map(([h, t]) =>
+    `<a class="row" href="${h}"><div class="grow">${t}</div><span class="chev" aria-hidden="true">›</span></a>`).join('');
+  if (isStaff()) $('staffTitle').textContent = 'Staff tools';
+  $('staff').hidden = false;
+
+  $('profileForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const body = formData(ev.target);
+    if (!body.display_name.trim()) return toast('Enter a display name.', true);
+    await runAction($('saveName'), 'PATCH', '/api/profile', body, () => location.reload());
+  });
+  $('signOut').addEventListener('click', async () => {
+    await api('POST', '/api/logout');
+    location.href = 'login.html';
+  });
+  $('deleteAccount').addEventListener('click', async (ev) => {
+    if (await confirmAction('Delete your account?', 'This cannot be undone.', 'Delete Account')) {
+      await runAction(ev.target, 'DELETE', '/api/profile', undefined, () => (location.href = 'login.html'));
+    }
+  });
+});
+</script>
+</body>
+</html>

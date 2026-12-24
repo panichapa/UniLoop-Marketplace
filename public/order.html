@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Order · UniLoop</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="page narrow" id="main"><p class="loading">Loading order…</p></main>
+<script src="js/common.js"></script>
+<script>
+const orderId = param('id');
+
+// Requested -> Accepted -> Handover -> Completed
+function tracker(o) {
+  const step = { pending: 1, accepted: 2, completed: 4, cancelled: 0 }[o.status];
+  const handoverStarted = o.buyer_confirmed_at || o.seller_confirmed_at;
+  const current = o.status === 'accepted' && handoverStarted ? 3 : step;
+  const cls = (n) => (o.status === 'completed' || n < current ? 'done' : n === current ? 'current' : '');
+  const who = (at) => (at ? '✓' : 'waiting');
+  return `<ol class="tracker${o.status === 'cancelled' ? ' cancelled' : ''}" aria-label="Pickup progress">
+    <li class="${cls(1)}">Requested</li>
+    <li class="${cls(2)}">Accepted</li>
+    <li class="${cls(3)}">Handover<span class="who">Buyer ${who(o.buyer_confirmed_at)} · Seller ${who(o.seller_confirmed_at)}</span></li>
+    <li class="${cls(4)}">Completed</li>
+  </ol>`;
+}
+
+async function render() {
+  const { status, data: o } = await api('GET', '/api/orders/' + encodeURIComponent(orderId));
+  if (status !== 200) {
+    $('main').innerHTML = emptyState('🛍️', 'Order not available', o.error, '<a class="btn primary" href="orders.html">My Orders</a>');
+    return;
+  }
+  const buyer = o.buyer_id === me.user_id;
+  const seller = o.seller_id === me.user_id;
+  const confirmedByMe = buyer ? o.buyer_confirmed_at : o.seller_confirmed_at;
+  const nobodyConfirmed = !o.buyer_confirmed_at && !o.seller_confirmed_at;
+
+  // the buttons depend on the status and on whether I am the buyer or the seller
+  const actions = [];
+  if (o.status === 'pending' && seller) actions.push('<button class="btn primary" data-act="accept">Accept Request</button>');
+  if (o.status === 'accepted' && !confirmedByMe) actions.push('<button class="btn primary" data-act="confirm">Confirm Handover</button>');
+  if (['pending', 'accepted'].includes(o.status) && nobodyConfirmed) actions.push('<button class="btn danger" data-act="cancel">Cancel Request</button>');
+  if (o.status === 'cancelled' && buyer) actions.push('<button class="btn danger" data-act="delete">Delete Cancelled Request</button>');
+  if (o.status === 'completed' && buyer) {
+    actions.push(o.review_id
+      ? '<a class="btn" href="reviews.html">Manage My Reviews</a>'
+      : `<a class="btn primary" href="review.html?order=${o.order_id}">Write a Review</a>`);
+  }
+
+  const statusLine = {
+    pending: seller ? 'A buyer wants this item. Accept to arrange the pickup.' : 'Waiting for the seller to accept.',
+    accepted: confirmedByMe ? 'You confirmed. Waiting for the other person to confirm.' : 'Meet up, hand over the item, then confirm here.',
+    completed: 'Handover complete. The item is sold.',
+    cancelled: 'This request was cancelled. The item went back on the marketplace.',
+  }[o.status];
+
+  $('main').innerHTML = `
+    <a class="back" href="orders.html">‹ Orders</a>
+    <div class="page-head">
+      <div class="eyebrow">${buyer ? 'You are buying' : 'You are selling'}</div>
+      <h1>${escapeHtml(o.title)}</h1>
+      <p>${statusLine}</p>
+    </div>
+    <div class="card">${tracker(o)}</div>
+    <div class="card">
+      <dl class="facts" style="margin:0">
+        <dt>Status</dt><dd>${pill(o.status)}</dd>
+        <dt>Price</dt><dd>${money(o.agreed_price)} · pay at pickup</dd>
+        <dt>Meet at</dt><dd>${escapeHtml(o.meeting_location)}</dd>
+        <dt>When</dt><dd>${when(o.meeting_at)}</dd>
+        <dt>Buyer</dt><dd>${escapeHtml(o.buyer_name)}${buyer ? ' (you)' : ''}</dd>
+        <dt>Seller</dt><dd><a href="seller.html?id=${o.seller_id}">${escapeHtml(o.seller_name)}</a>${seller ? ' (you)' : ''}</dd>
+        <dt>Item</dt><dd><a href="product.html?id=${o.product_id}">View listing</a></dd>
+      </dl>
+      ${actions.length ? `<div class="btn-row" style="margin-top:20px" id="actions">${actions.join('')}</div>` : ''}
+    </div>
+    ${o.status === 'pending' && buyer ? `
+    <section class="section">
+      <h2>Change pickup</h2>
+      <form class="card form" id="meetingForm" novalidate>
+        <div class="field"><label for="meeting_location">Meeting location</label>
+          <input type="text" id="meeting_location" name="meeting_location" maxlength="160" value="${escapeHtml(o.meeting_location)}" required></div>
+        <div class="field"><label for="meeting_at">Date and time</label>
+          <input type="datetime-local" id="meeting_at" name="meeting_at" value="${toInputTime(o.meeting_at)}" required></div>
+        <div><button class="btn primary" id="saveMeeting">Save Pickup</button></div>
+      </form>
+    </section>` : ''}`;
+
+  $('actions')?.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'cancel' && !await confirmAction('Cancel this request?', 'The item becomes available to other buyers again.', 'Cancel Request')) return;
+    if (act === 'delete') {
+      if (!await confirmAction('Delete this request?', 'The cancelled request is removed from your orders.')) return;
+      return runAction(b, 'DELETE', '/api/orders/' + o.order_id, undefined, () => (location.href = 'orders.html'));
+    }
+    await runAction(b, 'POST', `/api/orders/${o.order_id}/${act}`, undefined, render);
+  });
+  $('meetingForm')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const body = formData(ev.target);
+    if (!body.meeting_location.trim() || !body.meeting_at) return toast('Choose a place and a time.', true);
+    await runAction($('saveMeeting'), 'PATCH', '/api/orders/' + o.order_id, body, render);
+  });
+}
+
+startPage('orders.html', render);
+</script>
+</body>
+</html>
