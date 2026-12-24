@@ -1,0 +1,18 @@
+{
+  "name": "css326-final-uniloop",
+  "version": "1.0.0",
+  "description": "CSS326 Final Project - UniLoop campus second-hand marketplace",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.6.1",
+    "express": "^4.19.2",
+    "express-session": "^1.18.1",
+    "init": "^0.1.2",
+    "mysql2": "^3.11.0"
+  }
+}
