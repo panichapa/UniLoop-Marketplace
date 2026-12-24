@@ -1,0 +1,56 @@
+### UniLoop - test requests (VS Code REST Client). Run "login" first; the session cookie is kept.
+@base = http://localhost:3000
+
+### login as the demo User
+POST {{base}}/api/login
+Content-Type: application/json
+
+{ "email": "tester.user@university.ac.th", "password": "UniLoopUser#2026" }
+
+### wrong password -> 401 "Invalid email or password"
+POST {{base}}/api/login
+Content-Type: application/json
+
+{ "email": "tester.user@university.ac.th", "password": "wrong" }
+
+### who am I
+GET {{base}}/api/me
+
+### search the marketplace
+GET {{base}}/api/products?q=calc&sort=low
+
+### one product
+GET {{base}}/api/products/2
+
+### seller summary (CALL sp_seller_summary)
+GET {{base}}/api/sellers/4
+
+### request to buy product 2
+POST {{base}}/api/orders
+Content-Type: application/json
+
+{ "product_id": 2, "meeting_location": "Library entrance", "meeting_at": "2027-01-15T12:00" }
+
+### my orders
+GET {{base}}/api/orders
+
+### confirm handover (CALL sp_confirm_handover) - order must be accepted by the seller first
+POST {{base}}/api/orders/1/confirm
+
+### cancel (trigger tr_order_status puts the product back to available)
+POST {{base}}/api/orders/1/cancel
+
+### review a completed order (trigger tr_review_completed refuses other orders)
+POST {{base}}/api/reviews
+Content-Type: application/json
+
+{ "order_id": 1, "rating": 5, "comment": "Smooth pickup" }
+
+### User is not allowed to manage categories -> 403
+GET {{base}}/api/categories/manage
+
+### Developer only -> 403 for User
+GET {{base}}/api/developer/database
+
+### sign out
+POST {{base}}/api/logout
